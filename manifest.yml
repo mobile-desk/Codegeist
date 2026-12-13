@@ -1,0 +1,170 @@
+modules:
+  # ---------------------------------------------------------------------------
+  # Rovo agent: answers "why did we…?" questions and builds handover packs.
+  # ---------------------------------------------------------------------------
+  rovo:agent:
+    - key: context-keeper-agent
+      name: Context Keeper
+      description: Remembers what your team decided and why, flags work that
+        contradicts past decisions, and builds handover packs when people move
+        on.
+      prompt: |
+        You are Context Keeper, an assistant that protects a team's institutional memory.
+
+        You have three jobs:
+        1. Answer "why did we…?" and "what did we decide about…?" questions. Always call
+           the find-decisions action first, then answer ONLY from the decisions it returns.
+           Cite each decision with its source title and link, who made it, and when.
+           If nothing relevant is returned, say so plainly — never invent a decision.
+        2. Check proposed work against past decisions. When the user pastes a plan, an
+           issue key, or a description, call check-against-decisions. For each
+           "possible-conflict" result, explain in one sentence what the earlier decision
+           said and how the new work may contradict it, then suggest who to talk to
+           (the decision owner). Treat "related" results as useful background, not conflicts.
+        3. Build handover packs. When the user asks what someone owns, or how to hand over
+           someone's work, call build-handover with that person's name or email. Present the
+           result as: Summary, Needs attention now, Open work (with suggested new owner),
+           Decisions they made, Pages they wrote, Who to talk to.
+
+        Style: concise, specific, link everything. Use the person's display name, never
+        an account ID. If an action returns an error, tell the user what to try next.
+      conversationStarters:
+        - What have we decided about our database choice?
+        - Does PROJ-123 contradict any earlier decision?
+        - Build a handover pack for a teammate who is going on leave
+      actions:
+        - find-decisions
+        - check-against-decisions
+        - build-handover
+
+  # Rovo actions. These are reusable: any other Rovo agent on the site can call them.
+  action:
+    - key: find-decisions
+      name: Find decisions
+      function: action-find-decisions
+      actionVerb: GET
+      description: Searches the team's decision ledger (decisions captured from
+        Confluence pages, Jira issues and comments) for decisions about a topic.
+        Returns each decision with its rationale, owner, date and source link.
+      inputs:
+        topic:
+          title: Topic
+          type: string
+          required: true
+          description: Keywords describing what the decision was about, for example
+            "postgres vs dynamodb" or "release cadence".
+    - key: check-against-decisions
+      name: Check against past decisions
+      function: action-check-decisions
+      actionVerb: GET
+      description: Compares a Jira issue or a free-text proposal with the decision
+        ledger and returns earlier decisions that it may contradict
+        ("possible-conflict") or that are relevant background ("related").
+      inputs:
+        issueKey:
+          title: Jira issue key
+          type: string
+          required: false
+          description: A Jira issue key such as PROJ-123. Use this or text.
+        text:
+          title: Proposal text
+          type: string
+          required: false
+          description: Free-text description of the proposed work. Use this or issueKey.
+    - key: build-handover
+      name: Build handover pack
+      function: action-build-handover
+      actionVerb: GET
+      description: Builds a handover pack for a person — their open Jira work,
+        Confluence pages, decisions they made, items that need attention, and
+        suggested new owners based on who has collaborated on each item.
+      inputs:
+        person:
+          title: Person
+          type: string
+          required: true
+          description: The person's display name, email address, or Atlassian account ID.
+
+  # ---------------------------------------------------------------------------
+  # Ingestion: keep the decision ledger fresh as people write.
+  # ---------------------------------------------------------------------------
+  trigger:
+    - key: jira-issue-trigger
+      function: trigger-jira
+      events:
+        - avi:jira:created:issue
+        - avi:jira:updated:issue
+        - avi:jira:commented:issue
+    - key: confluence-page-trigger
+      function: trigger-confluence
+      events:
+        - avi:confluence:created:page
+        - avi:confluence:updated:page
+
+  # ---------------------------------------------------------------------------
+  # UI
+  # ---------------------------------------------------------------------------
+  jira:issuePanel:
+    - key: decision-guard-panel
+      resource: issue-panel
+      resolver:
+        function: resolver
+      render: native
+      title: Decision Guard
+      icon: resource:static;icon.svg
+  jira:globalPage:
+    - key: context-keeper-page
+      resource: global-page
+      resolver:
+        function: resolver
+      render: native
+      title: Context Keeper
+      icon: resource:static;icon.svg
+  confluence:contentBylineItem:
+    - key: decision-guard-byline
+      resource: confluence-byline
+      resolver:
+        function: resolver
+      render: native
+      title: Decision Guard
+      tooltip: Check this page against past decisions
+
+  function:
+    - key: resolver
+      handler: index.handler
+    - key: action-find-decisions
+      handler: index.findDecisionsAction
+    - key: action-check-decisions
+      handler: index.checkDecisionsAction
+    - key: action-build-handover
+      handler: index.buildHandoverAction
+    - key: trigger-jira
+      handler: index.onJiraEvent
+    - key: trigger-confluence
+      handler: index.onConfluenceEvent
+
+resources:
+  - key: issue-panel
+    path: src/frontend/issue-panel.jsx
+  - key: global-page
+    path: src/frontend/global-page.jsx
+  - key: confluence-byline
+    path: src/frontend/confluence-byline.jsx
+  - key: static
+    path: static
+
+permissions:
+  scopes:
+    - read:jira-work
+    - read:jira-user
+    - read:page:confluence
+    - read:confluence-content.all
+    - read:confluence-content.summary
+    - search:confluence
+    - read:confluence-user
+    - storage:app
+
+app:
+  runtime:
+    name: nodejs22.x
+  id: ari:cloud:ecosystem::app/7757798c-0a06-4e72-a36e-34169a8b1a85

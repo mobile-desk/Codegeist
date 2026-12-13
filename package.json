@@ -1,0 +1,25 @@
+{
+  "name": "context-keeper",
+  "version": "0.1.0",
+  "description": "Forge app that remembers what your team decided and why, warns when new work contradicts it, and builds handover packs when people move on.",
+  "private": true,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --no-warnings --test test/*.test.js",
+    "lint": "forge lint",
+    "deploy": "forge deploy",
+    "install:site": "forge install",
+    "tunnel": "forge tunnel"
+  },
+  "dependencies": {
+    "@forge/api": "^5.0.0",
+    "@forge/bridge": "^4.0.0",
+    "@forge/kvs": "^1.0.0",
+    "@forge/react": "^11.0.0",
+    "@forge/resolver": "^1.6.0",
+    "react": "^18.3.1"
+  },
+  "devDependencies": {
+    "@forge/cli": "^16.1.0"
+  }
+}
